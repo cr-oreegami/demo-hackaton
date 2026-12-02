@@ -103,14 +103,14 @@ button.row:active{background:var(--bg)}
 a.linkbtn{text-decoration:none}
 
 /* Client */
-.client{display:flex;flex-direction:column;gap:2px}
+.client{display:flex;flex-direction:column;gap:2px;background:var(--surface);border-radius:var(--radius);padding:12px 16px 16px}
 .client input.big{border:0;background:transparent;font-family:var(--display);font-weight:700;font-size:24px;padding:4px 0;width:100%;min-height:44px;border-bottom:1.5px solid transparent;border-radius:0}
 .client input.addr{border:0;background:transparent;font-size:16px;color:var(--muted);padding:4px 0;width:100%;min-height:40px;border-bottom:1.5px solid transparent;border-radius:0}
 .client input:focus{outline:none;border-bottom-color:var(--accent)}
 .client input:disabled{color:inherit;-webkit-text-fill-color:currentColor;opacity:1}
 .addrrow{display:flex;align-items:center;gap:6px}
 .addrrow a{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--accent);background:var(--accent-soft)}
-.more{display:flex;flex-direction:column;gap:14px;padding-top:12px}
+.more{display:flex;flex-direction:column;gap:12px;padding-top:8px}
 .section{display:flex;flex-direction:column;gap:10px}
 
 /* Champs */
@@ -181,6 +181,7 @@ pre.csv{margin:0;background:var(--surface);border-radius:12px;padding:12px;font-
 .btn.ghost{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
 .btn.warn{background:var(--todo);color:var(--surface)}
 .btn.block{width:100%}
+.btn.create{flex:1;max-width:420px;margin:0 auto}
 .btn[disabled]{opacity:.45}
 .btn .badge{position:absolute;top:-8px;right:-6px;min-width:24px;height:24px;border-radius:12px;background:var(--lime);color:#2c241c;font-size:13px;display:grid;place-items:center;padding:0 6px;border:2px solid var(--surface)}
 .fab{position:fixed;right:max(20px,calc(env(safe-area-inset-right,0px) + 16px));bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:25;width:64px;height:64px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-ink);font-size:34px;line-height:1;box-shadow:0 6px 18px rgba(30,40,20,.28);display:grid;place-items:center}
@@ -535,8 +536,9 @@ function render(){
  if(APP.view==='list'){
   $('#hdr').innerHTML=`<div class="top">${brand()}<button class="iconbtn" data-act="settings" aria-label="Réglages">${SVG.gear}</button></div>`;
   $('#main').innerHTML=viewList();
-  $('#fab-root').innerHTML=APP.role==='com'?`<button class="fab" data-act="new" aria-label="Nouveau devis">+</button>`:'';
-  $('#barwrap').hidden=true;
+  $('#fab-root').innerHTML='';
+  if(APP.role==='com'){$('#bar').innerHTML=`<button class="btn create" data-act="new">+ Créer un devis</button>`;$('#barwrap').hidden=false;}
+  else $('#barwrap').hidden=true;
  }else{
   $('#hdr').innerHTML=`<div class="top"><button class="back" data-act="close">‹ Devis</button><span id="save" class="save${APP.saveState==='err'?' err':''}">${esc(saveTxt())}</span><span class="pill ${CUR.status}">${STATUS[CUR.status]}</span></div>`;
   $('#main').innerHTML=viewQuote();
@@ -587,12 +589,11 @@ function viewQuote(){
  // Client
  h+=`<div class="client"><input ${ro} class="big" type="text" id="c-nom" data-cfield="nom" value="${esc(c.nom)}" placeholder="Client" aria-label="Client ou résidence" autocomplete="off">
  <div class="addrrow"><input ${ro} class="addr" type="text" id="c-adr" data-cfield="adresse" value="${esc(c.adresse)}" placeholder="Adresse du chantier" aria-label="Adresse du chantier" autocomplete="off">${c.adresse?`<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}" target="_blank" rel="noopener" aria-label="Voir sur Google Maps">${SVG.pin}</a>`:''}</div>
- <button class="disclose" data-act="more-client" aria-expanded="${APP.moreClient}">${SVG.chev}Plus d’infos</button>
- ${APP.moreClient?`<div class="more">
+ <div class="more">
+  <input ${ro} id="c-ct" class="addr" type="text" data-cfield="contact" value="${esc(c.contact)}" placeholder="Contact (syndic, téléphone…)" aria-label="Contact">
   <div class="chips small" role="group" aria-label="Type de client">${['Copropriété / syndic','Particulier'].map(o=>`<button type="button" ${ro} aria-pressed="${c.type===o}" data-client="type" data-val="${esc(o)}">${o}</button>`).join('')}</div>
-  <input ${ro} id="c-ct" type="text" data-cfield="contact" value="${esc(c.contact)}" placeholder="Contact" aria-label="Contact">
   <div class="chips small" role="group" aria-label="Délai">${['Urgent','Sous 1 mois','Saison prochaine'].map(o=>`<button type="button" ${ro} aria-pressed="${c.delai===o}" data-client="delai" data-val="${esc(o)}">${o}</button>`).join('')}</div>
- </div>`:''}</div>`;
+ </div></div>`;
  // Prestations
  h+=`<div class="section"><h2>Prestations</h2><div class="rows">${q.items.map(it=>{const ctr=it.lines.some(l=>l.contract);const acat=it.lines.some(l=>l.src==='acat');return `<${ed?'button':'div'} class="row" ${ed?`data-edit="${it.id}"`:''}><span class="main"><b>${esc(shortName(it))}${acat?' <span class="flag">· à classer</span>':''}</b><span>${esc(subOf(it))}</span></span><span class="amt">${fmt(itemTotal(it))}${ctr?'/an':''}</span>${ed?`<span class="chev">${SVG.chev}</span>`:''}</${ed?'button':'div'}>`;}).join('')}
  ${t.addons.length?`<button class="row" data-act="addons" aria-expanded="${APP.showAddons}"><span class="main"><b>Frais annexes</b><span>${t.addons.filter(a=>!a.off).map(a=>a.short).join(', ')||'aucun'}</span></span><span class="amt">${fmt(t.addons.filter(a=>!a.off).reduce((s,a)=>s+a.pu*a.qty,0))}</span></button>${APP.showAddons?`<div class="row" style="flex-direction:column;align-items:stretch;gap:0">${t.addons.map(a=>`<label class="toggle"><input type="checkbox" ${ed?'':'disabled'} ${a.off?'':'checked'} data-addon="${a.key}"> ${esc(a.label)} · ${fmt(a.pu)}</label>`).join('')}</div>`:''}`:''}
