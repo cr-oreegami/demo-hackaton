@@ -205,6 +205,10 @@ pre.csv{margin:0;background:var(--surface);border-radius:12px;padding:12px;font-
 .stepind{display:flex;gap:6px}
 .stepind button{border:0;background:var(--bg);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;color:var(--muted)}
 .stepind button[aria-current="step"]{background:var(--accent);color:var(--accent-ink)}
+.todoline{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;padding:6px 2px;min-height:40px;font-size:14px;color:var(--muted);font-family:var(--body)}
+.todoline .dot{width:8px;height:8px;border-radius:50%;background:var(--lime);flex:none}
+.todoline .txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.todoline .chev{flex:none;display:grid}
 .todo{background:var(--surface);border-radius:var(--radius);border:2px solid var(--lime);overflow:hidden}
 .todo h3{margin:0;padding:12px 16px 4px;font-family:var(--display);font-size:17px}
 .todo .row{min-height:48px;padding:10px 16px}
@@ -651,8 +655,7 @@ function viewQuote(){
  const q=CUR, c=q.client, ed=canEdit(q), ro=ed?'':'disabled';
  const t=allLines(q);
  let h='';
- if(ed){const req=required(q);if(req.length){const has=k=>req.some(r=>r.k===k);const base=[['nom','Nom du client'],['adresse','Adresse du chantier'],['contact','Contact'],['items','Une prestation']];
-  h+=`<div class="todo" id="todo"><h3>À faire avant l’envoi</h3><div class="rows" style="border-radius:0">${base.map(([k,t])=>`<button class="row ${has(k)?'':'ok'}" data-goto="${k}" ${has(k)?'':'disabled'}><span class="mark">${has(k)?'':'✓'}</span><span class="main"><b style="font-weight:${has(k)?700:400}">${t}</b></span>${has(k)?`<span class="chev">${SVG.chev}</span>`:''}</button>`).join('')}${req.filter(r=>r.k==='item').map(r=>`<button class="row" data-goto="item:${r.id}"><span class="mark"></span><span class="main"><b>${esc(r.t)}</b></span><span class="chev">${SVG.chev}</span></button>`).join('')}</div></div>`;}}
+ if(ed)h+=todoLine();
  if(q.status==='a_revoir'&&q.review&&q.review.comment)h+=`<div class="note todo"><b>À corriger</b>${esc(q.review.comment)}</div>`;
  if(q.status==='a_valider'&&APP.role==='com')h+=`<button class="linkbtn" data-act="reopen" style="align-self:flex-start">Reprendre en brouillon</button>`;
  // Client
@@ -678,10 +681,19 @@ function viewQuote(){
  if(APP.role==='com'&&q.status==='brouillon')h+=APP.confirm==='delete'?`<div class="confirm"><b>Supprimer ce brouillon ?</b><div class="acts"><button class="btn ghost" data-act="cancel">Annuler</button><button class="btn warn" data-act="delete">Supprimer</button></div></div>`:`<button class="linkbtn danger" data-act="ask-delete" style="align-self:flex-start">Supprimer le brouillon</button>`;
  return h;
 }
+// Ce qui manque avant l'envoi : une seule ligne discrète, qui mène au premier manque
+const SHORT={nom:'nom',adresse:'adresse',contact:'contact',items:'une prestation'};
+function todoLine(){
+ const req=required(CUR); if(!req.length)return '';
+ const names=[...new Set(req.map(r=>r.k==='item'?'une prestation incomplète':SHORT[r.k]))];
+ const f=req[0];
+ return `<button class="todoline" id="todo" data-goto="${f.k==='item'?'item:'+f.id:f.k}"><span class="dot"></span><span class="txt">À compléter : ${esc(names.join(', '))}</span><span class="chev">${SVG.chev}</span></button>`;
+}
+function updateTodo(){const el=$('#todo');if(!el)return;const n=todoLine();if(!n)el.remove();else el.outerHTML=n;}
 function viewControl(){
  const q=CUR, c=q.client, ed=canEdit(q), t=allLines(q);
  let h='';
- if(ed){const m=requiredAdv(q);if(m.length)h+=`<div class="todo" id="todo"><h3>À régler avant de valider</h3><div class="rows" style="border-radius:0">${m.map(x=>`<div class="row"><span class="mark"></span><span class="main"><b>${esc(x)}</b></span></div>`).join('')}</div></div>`;}
+ if(ed){const m=requiredAdv(q);if(m.length)h+=`<div class="todoline" id="todo"><span class="dot"></span><span class="txt">À régler : ${esc(m.join(' · '))}</span></div>`;}
  if(q.status==='a_revoir'&&q.review&&q.review.comment)h+=`<div class="note todo"><b>Renvoyé au commercial</b>${esc(q.review.comment)}</div>`;
  h+=`<div class="summary"><span class="name">${esc(c.nom||'Sans nom')}</span>
   <span class="muted">${esc(c.adresse||'')}${c.adresse?` · <a class="linkbtn" style="padding:0" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.adresse)}" target="_blank" rel="noopener">carte</a>`:''}</span>
@@ -898,7 +910,7 @@ document.addEventListener('click',e=>{
  if(d.act==='addons'){APP.showAddons=!APP.showAddons;render();return;}
  if(d.client){if(!canEdit(CUR))return;CUR.client[d.client]=d.val;scheduleSave();render();return;}
  if(d.goto){const g=d.goto;if(g==='items'){openPicker();return;}if(g.startsWith('item:')){const it=CUR.items.find(i=>i.id===g.slice(5));if(it)openForm(it.tile,it.id);return;}const el=$(g==='nom'?'#c-nom':g==='adresse'?'#c-adr':'#c-ct');if(el){el.scrollIntoView({block:'center'});el.focus();}return;}
- if(d.act==='show-missing'){window.scrollTo({top:0,behavior:'smooth'});const td=$('#todo');if(td){td.animate?.([{transform:'scale(1)'},{transform:'scale(1.02)'},{transform:'scale(1)'}],{duration:300});}const first=required(CUR)[0];if(first&&['nom','adresse','contact'].includes(first.k))setTimeout(()=>$(first.k==='nom'?'#c-nom':first.k==='adresse'?'#c-adr':'#c-ct')?.focus(),250);return;}
+ if(d.act==='show-missing'){const td=$('#todo');if(td&&td.dataset.goto){td.click();return;}window.scrollTo({top:0,behavior:'smooth'});const first=required(CUR)[0];if(first&&['nom','adresse','contact'].includes(first.k))setTimeout(()=>$(first.k==='nom'?'#c-nom':first.k==='adresse'?'#c-adr':'#c-ct')?.focus(),250);return;}
  if(d.act&&d.act.startsWith('ask-')){APP.confirm=d.act.slice(4);render();const c=$('#confirm')||$('.confirm');if(c){c.scrollIntoView({block:'center'});c.querySelector('textarea')?.focus();}return;}
  if(d.act==='cancel'){APP.confirm=null;render();return;}
  if(d.act==='finish'){if(required(CUR).length){APP.confirm='missing';render();return;}CUR.status='a_valider';CUR.finishedAt=now();APP.confirm=null;scheduleSave(true);closeQuote();return;}
@@ -936,7 +948,7 @@ function formClick(b,d){
 document.addEventListener('input',e=>{
  const el=e.target,d=el.dataset;
  if(d.setday!=null){const n=parseFloat(el.value);if(n>0){APP.day=n;try{localStorage.setItem('dt-day',String(n))}catch(e){}const h=el.closest('.field').querySelector('.hint');if(h)h.textContent=`${(n/16).toLocaleString('fr-FR')} € HT / h / personne`;}return;}
- if(CUR&&d.cfield&&!F){CUR.client[d.cfield]=el.value;scheduleSave();renderBar();if(['nom','adresse','contact'].includes(d.cfield)){const td=$('#todo');const need=!(el.value||'').trim();const row=td&&td.querySelector(`[data-goto="${d.cfield}"]`);if(row){row.classList.toggle('ok',!need);row.disabled=!need;row.querySelector('.mark').textContent=need?'':'✓';row.querySelector('b').style.fontWeight=need?700:400;}if(td&&!required(CUR).length)td.remove();}if(d.cfield==='adresse'){const a=el.parentElement.querySelector('a');if(!a!==!el.value){render();const n=$('#c-adr');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}}return;}
+ if(CUR&&d.cfield&&!F){CUR.client[d.cfield]=el.value;scheduleSave();renderBar();if(['nom','adresse','contact'].includes(d.cfield))updateTodo();if(d.cfield==='adresse'){const a=el.parentElement.querySelector('a');if(!a!==!el.value){render();const n=$('#c-adr');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}}}return;}
  if(CUR&&(d.lq||d.lp)){const l=itemLine(d.lq||d.lp);if(!l)return;const n=parseFloat(el.value);if(isNaN(n))return;if(d.lq)l.qty=n;else l.pu=n;if(l.src!=='acat')l.src='ajuste';scheduleSave();renderBar();el.closest('.line').querySelector('.amt').textContent=fmt(l.qty*l.pu);return;}
  if(!F||F.kind!=='form')return;
  const v=F.values;
