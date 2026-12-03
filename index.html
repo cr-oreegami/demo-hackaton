@@ -208,6 +208,13 @@ pre.csv{margin:0;background:var(--surface);border-radius:12px;padding:12px;font-
 .stepind button[aria-current="step"]{background:var(--accent);color:var(--accent-ink)}
 .edit2{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px 10px;align-items:center;font-size:14px;color:var(--muted)}
 .edit2 input{min-height:40px;padding:6px 10px;text-align:right;font-variant-numeric:tabular-nums}
+.vline{gap:0;padding:6px 14px 14px}
+.vf{display:grid;grid-template-columns:118px 1fr auto;gap:10px;align-items:center;min-height:46px;border-bottom:1px solid var(--line)}
+.vf .k{font-size:13px;color:var(--muted)}
+.vf .v{min-width:0;overflow-wrap:anywhere;font-size:15px}
+.vf .v.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.vline .copyline{margin-top:12px}
+.copyline{min-height:44px;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:stretch}
 .cp{flex:none;width:34px;height:34px;border-radius:9px;border:1.5px solid var(--line);background:var(--surface);color:var(--accent);display:inline-grid;place-items:center;padding:0;font-weight:700;font-size:15px}
 .cp.done{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .cprow{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -739,7 +746,7 @@ function viewControl(){
   h+=ls.map(l=>lineEditor(l,ed)).join('');
   if(ph.length||v.note||extra.length)h+=`<details class="more2" style="margin-top:-6px"><summary>${SVG.chev}${[ph.length?ph.length+' photo'+(ph.length>1?'s':''):'',v.note?'note':'',extra.length?'chantier':''].filter(Boolean).join(' · ')}</summary><div class="item-extra">${thumbs(ph,true)}${v.note?`<span>${esc(v.note)}</span>`:''}${extra.length?`<span>${extra.map(esc).join(' · ')}</span>`:''}</div></details>`;
  });
- h+=t.addons.map(a=>`<div class="line"><div class="lhead"><label class="toggle" style="flex:1"><input type="checkbox" ${ed?'':'disabled'} ${a.off?'':'checked'} data-addon="${a.key}"> ${esc(a.label)}</label>${cp(a.label,'la désignation')}<span class="amt">${fmt(a.pu)}</span></div><div class="edit"><span class="chip code">${esc(a.code)}</span>${cp(a.code,'le code')}<span>${qtyStr(a.qty)} ${esc(a.unit)}</span>${cp(qtyStr(a.qty),'la quantité')}<span>×</span><span>${puStr(a.pu)} € HT</span>${cp(puStr(a.pu),'le prix unitaire')}</div></div>`).join('');
+ h+=t.addons.map(a=>q.status==='valide'?(a.off?'':validatedLine(a,q.id+':'+a.key)):`<div class="line"><div class="lhead"><label class="toggle" style="flex:1"><input type="checkbox" ${ed?'':'disabled'} ${a.off?'':'checked'} data-addon="${a.key}"> ${esc(a.label)}</label>${cp(a.label,'la désignation')}<span class="amt">${fmt(a.pu)}</span></div><div class="edit"><span class="chip code">${esc(a.code)}</span>${cp(a.code,'le code')}<span>${qtyStr(a.qty)} ${esc(a.unit)}</span>${cp(qtyStr(a.qty),'la quantité')}<span>×</span><span>${puStr(a.pu)} € HT</span>${cp(puStr(a.pu),'le prix unitaire')}</div></div>`).join('');
  h+=`</div>`;
  if(c.notes)h+=`<details class="more2"><summary>${SVG.chev}Notes du rendez-vous</summary><div style="white-space:pre-wrap">${esc(c.notes)}</div></details>`;
  const ck=controls(q); if(ck.length)h+=`<details class="more2"><summary>${SVG.chev}Points à vérifier (${ck.length})</summary><div><ul style="margin:0;padding-left:18px">${ck.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></details>`;
@@ -753,18 +760,34 @@ function viewControl(){
 const qtyStr=n=>String(Math.round(n*100)/100).replace('.',',');
 const puStr=n=>(Math.round(n*100)/100).toFixed(2).replace('.',',');
 const cp=(txt,lbl)=>`<button type="button" class="cp" data-copy="${esc(txt)}" aria-label="Copier ${esc(lbl||txt)}" title="Copier">${SVG.copy}</button>`;
+const lineTsv=l=>[l.code,l.label,qtyStr(l.qty),l.unit,puStr(l.pu),puStr(l.qty*l.pu)].join('\t');
+const COPIED=new Set();
+const copyLineBtn=(l,key)=>`<button type="button" class="btn ${COPIED.has(key)?'':'ghost'} copyline" data-copyline="${esc(key)}" data-copy="${esc(lineTsv(l))}">${COPIED.has(key)?'✓ Ligne copiée':`${SVG.copy} Copier la ligne`}</button>`;
 function copyVal(txt,btn){
  const ok=()=>{btn.classList.add('done');btn.innerHTML='✓';setTimeout(()=>{btn.classList.remove('done');btn.innerHTML=SVG.copy;},1200);};
  const fb=()=>{const ta=document.createElement('textarea');ta.value=txt;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let r=false;try{r=document.execCommand('copy')}catch(e){}ta.remove();if(r)ok();};
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(ok).catch(fb);else fb();
 }
+// Devis validé, côté ADV : la ligne dans l'ordre de saisie (code, désignation, quantité, unité, prix unitaire, montant)
+function validatedLine(l,key){
+ return `<div class="line vline">
+ <div class="vf"><span class="k">Code</span><span class="v code">${esc(l.code)}</span>${cp(l.code,'le code')}</div>
+ <div class="vf"><span class="k">Désignation</span><span class="v">${esc(l.label)}</span>${cp(l.label,'la désignation')}</div>
+ <div class="vf"><span class="k">Quantité</span><span class="v">${qtyStr(l.qty)}</span>${cp(qtyStr(l.qty),'la quantité')}</div>
+ <div class="vf"><span class="k">Unité</span><span class="v">${esc(l.unit)}</span>${cp(l.unit,'l’unité')}</div>
+ <div class="vf"><span class="k">Prix unitaire HT</span><span class="v">${puStr(l.pu)} €</span>${cp(puStr(l.pu),'le prix unitaire')}</div>
+ <div class="vf"><span class="k">Montant HT</span><span class="v"><b>${puStr(l.qty*l.pu)} €</b></span>${cp(puStr(l.qty*l.pu),'le montant')}</div>
+ ${copyLineBtn(l,key)}</div>`;
+}
 function lineEditor(l,editable){
+ if(APP.role==='adv'&&CUR.status==='valide')return validatedLine(l,CUR.id+':'+l.item+':'+l.idx);
  const adv=APP.role==='adv';
  return `<div class="line"><div class="lhead"><span class="t">${esc(l.label)}</span>${adv?cp(l.label,'la désignation'):''}<span class="amt">${fmt(l.qty*l.pu)}</span></div>
  <div class="meta"><span class="chip code">${esc(l.code)}</span>${adv?cp(l.code,'le code'):''}<span class="chip ${SRC[l.src][1]}">${SRC[l.src][0]}</span>${l.dur?`<span class="chip">${esc(l.dur)}</span>`:''}</div>
  ${canEdit(CUR)&&l.src==='acat'?`<div class="classify"><label for="cl-${l.item}-${l.idx}">Classer dans</label><select id="cl-${l.item}-${l.idx}" data-classify="${l.item}:${l.idx}"><option value="">Choisir…</option>${TILES.filter(t=>t.id!=='autre').map(t=>`<option value="${t.id}">${t.name}</option>`).join('')}</select></div>`:''}
  ${editable?`<div class="edit2"><label for="lq-${l.item}-${l.idx}">Qté</label><input id="lq-${l.item}-${l.idx}" type="number" inputmode="decimal" step="any" min="0" value="${l.qty}" data-lq="${l.item}:${l.idx}"><span>${esc(l.unit)}</span>${adv?cp(qtyStr(l.qty),'la quantité'):'<span></span>'}<label for="lp-${l.item}-${l.idx}">PU</label><input id="lp-${l.item}-${l.idx}" type="number" inputmode="decimal" step="any" min="0" value="${l.pu}" data-lp="${l.item}:${l.idx}"><span>€ HT</span>${adv?cp(puStr(l.pu),'le prix unitaire'):'<span></span>'}</div>`
-  :adv?`<div class="edit"><span>${qtyStr(l.qty)} ${esc(l.unit)}</span>${cp(qtyStr(l.qty),'la quantité')}<span>×</span><span>${puStr(l.pu)} € HT</span>${cp(puStr(l.pu),'le prix unitaire')}</div>`:''}</div>`;
+  :adv?`<div class="edit"><span>${qtyStr(l.qty)} ${esc(l.unit)}</span>${cp(qtyStr(l.qty),'la quantité')}<span>×</span><span>${puStr(l.pu)} € HT</span>${cp(puStr(l.pu),'le prix unitaire')}</div>`:''}
+ </div>`;
 }
 function viewAdv(t){
  const ed=canEdit(CUR);
@@ -931,6 +954,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button,[data-bg]'); if(!b)return;
  const d=b.dataset;
  if(d.bg!==undefined){if(e.target===b)closeSheet();return;}
+ if(d.copyline!=null){copyVal(d.copy,b);COPIED.add(d.copyline);setTimeout(()=>{b.classList.remove('ghost');b.textContent='✓ Ligne copiée';},1250);return;}
  if(d.copy!=null){copyVal(d.copy,b);return;}
  if(d.zoom){const lb=document.createElement('div');lb.className='lightbox';lb.innerHTML=`<img src="${esc(d.zoom)}" alt="Photo"><button aria-label="Fermer">×</button>`;lb.addEventListener('click',()=>lb.remove());document.body.appendChild(lb);return;}
  if(d.close!==undefined){closeSheet();return;}
