@@ -219,6 +219,11 @@ pre.csv{margin:0;background:var(--surface);border-radius:12px;padding:12px;font-
 .cp.done{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .cprow{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .cprow>span:first-child{min-width:0;overflow-wrap:anywhere}
+.toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translate(-50%,-140%);z-index:90;width:min(520px,calc(100% - 32px));background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform .25s ease;display:flex;gap:10px;align-items:flex-start}
+.toast.show{transform:translate(-50%,0)}
+.toast .dot{width:10px;height:10px;border-radius:50%;background:var(--lime);flex:none;margin-top:6px}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+.btn.soft{opacity:.55}
 .todoline{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;padding:6px 2px;min-height:40px;font-size:14px;color:var(--muted);font-family:var(--body)}
 .todoline .dot{width:8px;height:8px;border-radius:50%;background:var(--lime);flex:none}
 .todoline .txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -551,7 +556,9 @@ function newQuote(example){
 }
 function openQuote(id){CUR=clone(APP.quotes[id]);APP.view='edit';APP.confirm=null;document.body.classList.remove('show-missing');APP.moreClient=false;APP.showNotes=!!CUR.client.notes;APP.showAddons=false;setSave('');render();window.scrollTo(0,0);}
 async function closeQuote(){await flush();CUR=null;APP.view='list';APP.confirm=null;document.body.classList.remove('show-missing');render();window.scrollTo(0,0);}
-const canEdit=q=>q&&(APP.role==='com'?(q.status==='brouillon'||q.status==='a_revoir'):q.status==='a_valider');
+const canEdit=q=>q&&(APP.role==='com'?(q.status==='brouillon'||q.status==='a_revoir'):(q.status==='a_valider'||q.status==='brouillon'));
+// L'écran de saisie sert à tout brouillon ; l'écran de contrôle ADV sert aux devis finis
+const useEditor=q=>APP.role==='com'||q.status==='brouillon';
 
 // ---------- Calculs ----------
 function allLines(q){
@@ -645,7 +652,7 @@ function render(){
   $('#bar').innerHTML=`<button class="btn create" data-act="new">+ Créer un devis</button>`;$('#barwrap').hidden=false;
  }else{
   $('#hdr').innerHTML=`<div class="top"><button class="back" data-act="close">‹ Devis</button><span id="save" class="save${APP.saveState==='err'?' err':''}">${esc(saveTxt())}</span><span class="pill ${CUR.status}">${STATUS[CUR.status]}</span></div>`;
-  $('#main').innerHTML=APP.role==='adv'?viewControl():viewQuote();
+  $('#main').innerHTML=useEditor(CUR)?viewQuote():viewControl();
   $('#fab-root').innerHTML='';
   $('#barwrap').hidden=false;
   renderBar();
@@ -655,7 +662,9 @@ function render(){
 function renderBar(){
  if(APP.view!=='edit')return;
  const t=allLines(CUR); const ed=canEdit(CUR); const miss=required(CUR).length; const n=controls(CUR).length;
- if(APP.role==='adv'){
+ const cf=CONFIRM_BAR[APP.confirm];
+ if(cf){$('#bar').innerHTML=`<button class="btn ghost" style="flex:1" data-act="cancel">Annuler</button><button class="btn ${cf[2]}" style="flex:1.4" data-act="${cf[1]}">${cf[0]}</button>`;return;}
+ if(APP.role==='adv'&&CUR.status!=='brouillon'){
   if(CUR.status==='a_valider'){const m=requiredAdv(CUR).length;$('#bar').innerHTML=`<button class="btn ghost" style="flex:1" data-act="ask-return">Renvoyer</button><button class="btn" style="flex:1.4${m?';opacity:.55':''}" data-act="${m?'show-missing':'ask-validate'}" ${m?'aria-disabled="true"':''}>${m?`À régler<span class="badge">${m}</span>`:'Valider'}</button>`;}
   else $('#bar').innerHTML=`<div class="sum"><small>Total HT</small><b>${fmt(t.ht+t.cht)}</b></div>`;
   return;
@@ -675,7 +684,7 @@ async function fillNames(){
 }
 const who=id=>id?`<span data-author="${esc(id)}">un collègue</span>`:'';
 
-function tabsFor(){return APP.role==='adv'?[['avalider','À valider',q=>q.status==='a_valider'],['tous','Tous',q=>q.status!=='brouillon']]:[['encours','En cours',q=>q.status==='brouillon'||q.status==='a_revoir'],['envoyes','Envoyés',q=>q.status==='a_valider'||q.status==='valide']];}
+function tabsFor(){return APP.role==='adv'?[['avalider','À valider',q=>q.status==='a_valider'],['brouillons','Brouillons',q=>q.status==='brouillon'],['tous','Tous',q=>true]]:[['encours','En cours',q=>q.status==='brouillon'||q.status==='a_revoir'],['envoyes','Envoyés',q=>q.status==='a_valider'||q.status==='valide']];}
 function viewList(){
  const tabs=tabsFor(); if(!tabs.find(t=>t[0]===APP.tab))APP.tab=tabs[0][0];
  const all=Object.values(APP.quotes).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
@@ -716,7 +725,7 @@ function viewQuote(){
  if(t.cht){const l=t.ctr[0];const st=Math.max(0,MONTHS.indexOf(l.start||'janvier'));h+=`<div class="note"><b>Contrat : ${fmt(t.cht)} HT par an</b>12 × ${fmt(t.cht*1.2/12)} TTC, de ${MONTHS[st]} à ${MONTHS[(st+11)%12]}</div>`;}
  if(t.one.length&&APP.role==='com')h+=`<p class="hint" style="margin:0">TTC ${fmt(t.ht*1.2)} · acompte 40 % ${fmt(t.ht*1.2*.4)}</p>`;
  h+=confirmBox();
- if(APP.role==='com'&&q.status==='brouillon')h+=APP.confirm==='delete'?`<div class="confirm"><b>Supprimer ce brouillon ?</b><div class="acts"><button class="btn ghost" data-act="cancel">Annuler</button><button class="btn warn" data-act="delete">Supprimer</button></div></div>`:`<button class="linkbtn danger" data-act="ask-delete" style="align-self:flex-start">Supprimer le brouillon</button>`;
+ if(q.status==='brouillon')h+=APP.confirm==='delete'?`<div class="confirm" id="confirm"><b>Supprimer ce brouillon ?</b></div>`:`<button class="linkbtn danger" data-act="ask-delete" style="align-self:flex-start">Supprimer le brouillon</button>`;
  return h;
 }
 // Ce qui manque avant l'envoi : une seule ligne discrète, qui mène au premier manque
@@ -727,6 +736,14 @@ function todoLine(){
  const f=req[0];
  return `<button class="todoline" id="todo" data-goto="${f.k==='item'?'item:'+f.id:f.k}"><span class="dot"></span><span class="txt">À compléter : ${esc(names.join(', '))}</span><span class="chev">${SVG.chev}</span></button>`;
 }
+let toastTimer=null;
+function toast(msg){
+ let el=$('#toast'); if(!el){el=document.createElement('div');el.id='toast';el.className='toast';el.setAttribute('role','status');el.setAttribute('aria-live','polite');document.body.appendChild(el);}
+ el.innerHTML=`<span class="dot"></span><span>${esc(msg)}</span>`;
+ requestAnimationFrame(()=>el.classList.add('show'));
+ clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),4000);
+}
+const listFr=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' et '+a.at(-1);
 function updateTodo(){const el=$('#todo');if(!el)return;const n=todoLine();if(!n)el.remove();else el.outerHTML=n;}
 function viewControl(){
  const q=CUR, c=q.client, ed=canEdit(q), t=allLines(q);
@@ -803,11 +820,12 @@ function viewAdv(t){
 }
 function confirmBox(){
  const c=APP.confirm; if(!c)return '';
- if(c==='finish'){const ck=controls(CUR);return `<div class="confirm" id="confirm"><b>Envoyer à l’administration des ventes ?</b>${ck.length?`<ul>${ck.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<div class="acts"><button class="btn ghost" data-act="cancel">${ck.length?'Compléter':'Annuler'}</button><button class="btn" data-act="finish">Envoyer</button></div></div>`;}
- if(c==='validate')return `<div class="confirm" id="confirm"><b>Valider ce devis ?</b><div class="acts"><button class="btn ghost" data-act="cancel">Annuler</button><button class="btn" data-act="validate">Valider</button></div></div>`;
- if(c==='return')return `<div class="confirm" id="confirm"><b>Renvoyer au commercial</b><textarea id="rv" placeholder="À corriger" aria-label="À corriger"></textarea><div class="acts"><button class="btn ghost" data-act="cancel">Annuler</button><button class="btn warn" data-act="return">Renvoyer</button></div></div>`;
+ if(c==='finish'){const ck=controls(CUR);return `<div class="confirm" id="confirm"><b>Envoyer à l’administration des ventes ?</b>${ck.length?`<ul>${ck.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</div>`;}
+ if(c==='validate')return `<div class="confirm" id="confirm"><b>Valider ce devis ?</b></div>`;
+ if(c==='return')return `<div class="confirm" id="confirm"><b>Renvoyer au commercial</b><textarea id="rv" placeholder="À corriger" aria-label="À corriger"></textarea></div>`;
  return '';
 }
+const CONFIRM_BAR={finish:['Envoyer','finish',''],validate:['Confirmer','validate',''],return:['Renvoyer','return','warn'],delete:['Supprimer','delete','warn']};
 function csv(){
  const t=allLines(CUR);
  const rows=[['Code','Désignation','Quantité','Unité','PU HT','Montant HT','TVA','Statut','Durée estimée','Matériel à prévoir']];
@@ -864,10 +882,18 @@ function durHtml(t,v){
  ${custom?`<div class="duo"><div class="stepper"><button type="button" data-step="dur" data-d="-1" aria-label="Moins">−</button><input id="f-dur" type="number" inputmode="decimal" min="0.5" step="0.5" value="${v.dur}" data-fn="dur"><button type="button" data-step="dur" data-d="1" aria-label="Plus">+</button></div><div class="chips small">${['heures','jours'].map(u=>`<button type="button" aria-pressed="${v.durU===u}" data-fk="durU" data-val="${u}">${u}</button>`).join('')}</div></div>`:''}
  <div class="chips small" role="group" aria-label="Équipe">${[1,2,3,4].map(n=>`<button type="button" aria-pressed="${+v.eq===n}" data-eq="${n}">${n} pers.</button>`).join('')}</div></div>`;
 }
+function formMissing(t,v){
+ const m=[];
+ if(t.id==='autre'&&!(v.desc||'').trim())m.push('la description');
+ if(t.id==='plantations'&&!(v.plants||[]).some(p=>(p.n||'').trim()&&+p.q>0))m.push('au moins une plante');
+ if(t.id==='entretien'&&v.type==='Contrat annuel'&&!(v.mods||[]).length)m.push('les prestations retenues');
+ if(t.id==='entretien'&&v.type==='Entretien ponctuel'&&!(v.desc||'').trim())m.push('les travaux à faire');
+ return m;
+}
 function renderForm(first){
  const t=tileById(F.tile); const v=F.values;
  const lines=t.compute(v); const tot=lines.reduce((s,l)=>s+l.qty*l.pu,0);
- const missing=t.id==='autre'&&!(v.desc||'').trim();
+ const fmiss=formMissing(t,v); const missing=fmiss.length>0;
  const pending=(v.photos||[]).some(p=>p.pending);
  const has=k=>t.fields.some(f=>f.k===k&&(!f.show||f.show(v)));
  const prim=PRIMARY[t.id]||[];
@@ -886,9 +912,9 @@ function renderForm(first){
  if(nPh)body+=`<div class="thumbs">${v.photos.map((p,i)=>p.pending?`<span class="ph">…</span>`:`<span class="ph"><img src="${esc(srcOf(p))}" alt="Photo ${i+1}"><button type="button" class="rm" data-prm="${i}" aria-label="Retirer la photo ${i+1}">×</button></span>`).join('')}</div>`;
  body+=`<label class="linkbtn" style="cursor:pointer;align-self:flex-start">Ajouter depuis la galerie<input type="file" accept="image/*" multiple data-fphoto hidden></label>`;
  if(F.err)body+=`<span class="hint" style="color:var(--danger)">${esc(F.err)}</span>`;
- const stepInd=twoSteps?`<div class="stepind"><button type="button" data-fstep="1" ${F.step===1?'aria-current="step"':''}>1 · Quoi</button><button type="button" data-fstep="2" ${F.step===2?'aria-current="step"':''} ${missing?'disabled':''}>2 · Durée</button></div>`:'';
- const saveBtn=`<button class="btn" style="flex:1" data-save ${(!lines.length||missing||pending)?'disabled':''}>${pending?'Envoi…':(F.editId?'Enregistrer':'Ajouter')}</button>`;
- const acts=twoSteps&&F.step===1?`${F.editId?`<button class="linkbtn danger" data-del="${F.editId}">Retirer</button>`:''}<button class="btn" style="flex:1" data-fstep="2" ${missing?'disabled':''}>Suivant ›</button>`:`${twoSteps?`<button class="btn ghost" data-fstep="1" aria-label="Étape précédente">‹</button>`:(F.editId?`<button class="linkbtn danger" data-del="${F.editId}">Retirer</button>`:'')}${saveBtn}`;
+ const stepInd=twoSteps?`<div class="stepind"><button type="button" data-fstep="1" ${F.step===1?'aria-current="step"':''}>1 · Quoi</button><button type="button" data-fstep="2" ${F.step===2?'aria-current="step"':''} ${missing?'data-missing="1"':''}>2 · Durée</button></div>`:'';
+ const saveBtn=`<button class="btn ${(!lines.length||missing)?'soft':''}" style="flex:1" data-save ${pending?'disabled':''} ${(!lines.length||missing)?'data-missing="1"':''}>${pending?'Envoi…':(F.editId?'Enregistrer':'Ajouter')}</button>`;
+ const acts=twoSteps&&F.step===1?`${F.editId?`<button class="linkbtn danger" data-del="${F.editId}">Retirer</button>`:''}<button class="btn ${missing?'soft':''}" style="flex:1" data-fstep="2" ${missing?'data-missing="1"':''}>Suivant ›</button>`:`${twoSteps?`<button class="btn ghost" data-fstep="1" aria-label="Étape précédente">‹</button>`:(F.editId?`<button class="linkbtn danger" data-del="${F.editId}">Retirer</button>`:'')}${saveBtn}`;
  const html=`<div class="sheet-h wrap"><div class="formhead"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h1>${t.id==='autre'?'Autre':t.name}</h1><span class="price" aria-live="polite">${lines.length?fmt(tot):'—'}</span></div>${stepInd}</div><button class="close" data-close aria-label="Fermer">×</button></div>
   <div class="sheet-b wrap" id="sheet-body">${body}</div>
   <div class="sheet-f wrap">${tools}<div class="acts">${acts}</div></div>`;
@@ -963,7 +989,7 @@ document.addEventListener('click',e=>{
  if(d.pickrole){const r=d.pickrole;APP.role=r;APP.roleChosen=true;APP.tab=null;try{localStorage.setItem('dt-role',r)}catch(e){}render();return;}
  if(d.act==='swap-role'){const r=APP.role==='adv'?'com':'adv';APP.role=r;APP.roleChosen=true;APP.tab=null;try{localStorage.setItem('dt-role',r)}catch(e){}render();return;}
  if(d.act==='settings'){openSettings();return;}
- if(d.act==='google'&&SB){SB.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}}).then(({error})=>{if(error){APP.loginErr='Connexion impossible : '+error.message;render();}});return;}
+ if(d.act==='google'&&SB){SB.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname,queryParams:{prompt:'select_account'}}}).then(({error})=>{if(error){APP.loginErr='Connexion impossible : '+error.message;render();}});return;}
  if(d.act==='logout'&&SB){closeSheet();SB.auth.signOut().then(()=>{SBUSER=null;ME=null;APP.quotes={};CUR=null;APP.view='list';APP.mode='login';render();});return;}
  // Accueil
  if(d.tab){APP.tab=d.tab;render();return;}
@@ -981,7 +1007,7 @@ document.addEventListener('click',e=>{
  if(d.act==='addons'){APP.showAddons=!APP.showAddons;render();return;}
  if(d.client){if(!canEdit(CUR))return;CUR.client[d.client]=d.val;scheduleSave();render();return;}
  if(d.goto){const g=d.goto;if(g==='items'){openPicker();return;}if(g.startsWith('item:')){const it=CUR.items.find(i=>i.id===g.slice(5));if(it)openForm(it.tile,it.id);return;}const el=$(g==='nom'?'#c-nom':g==='adresse'?'#c-adr':'#c-ct');if(el){el.scrollIntoView({block:'center'});el.focus();}return;}
- if(d.act==='show-missing'){const td=$('#todo');if(td&&td.dataset.goto){td.click();return;}window.scrollTo({top:0,behavior:'smooth'});const first=required(CUR)[0];if(first&&['nom','adresse','contact'].includes(first.k))setTimeout(()=>$(first.k==='nom'?'#c-nom':first.k==='adresse'?'#c-adr':'#c-ct')?.focus(),250);return;}
+ if(d.act==='show-missing'){const miss=APP.role==='adv'&&!useEditor(CUR)?requiredAdv(CUR):[...new Set(required(CUR).map(r=>r.k==='item'?'une prestation incomplète':SHORT[r.k]))];if(miss.length)toast((APP.role==='adv'&&!useEditor(CUR)?'À régler : ':'Il manque : ')+listFr(miss));const td=$('#todo');if(td&&td.dataset.goto){td.click();return;}window.scrollTo({top:0,behavior:'smooth'});const first=required(CUR)[0];if(first&&['nom','adresse','contact'].includes(first.k))setTimeout(()=>$(first.k==='nom'?'#c-nom':first.k==='adresse'?'#c-adr':'#c-ct')?.focus(),250);return;}
  if(d.act&&d.act.startsWith('ask-')){APP.confirm=d.act.slice(4);render();const c=$('#confirm')||$('.confirm');if(c){c.scrollIntoView({block:'center'});c.querySelector('textarea')?.focus();}return;}
  if(d.act==='cancel'){APP.confirm=null;render();return;}
  if(d.act==='finish'){if(required(CUR).length){APP.confirm='missing';render();return;}CUR.status='a_valider';CUR.finishedAt=now();APP.confirm=null;scheduleSave(true);closeQuote();return;}
@@ -993,6 +1019,7 @@ document.addEventListener('click',e=>{
 });
 function formClick(b,d){
  const v=F.values; const t=tileById(F.tile);
+ if(d.missing){const m=formMissing(t,v);toast('Il manque : '+(m.length?listFr(m):'au moins un élément'));return;}
  if(d.fstep){F.step=+d.fstep;renderForm();$('#sheet-body').scrollTop=0;return;}
  if(d.act==='camera'){camera();return;}
  if(d.open){F.open[d.open]=!F.open[d.open];renderForm();return;}
